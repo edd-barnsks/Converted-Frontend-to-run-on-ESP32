@@ -1,1 +1,126 @@
-# Converted-Frontend-to-run-on-ESP32
+# Smart Room Controller — ESP32-hosted dashboard
+
+This is a **standalone ESP32-WROOM-32 prototype** converted from the uploaded SmartRoomCtrl-main V2 Next.js/TypeScript dashboard and accompanying ESP32 sketch.
+
+**What changed?** The ESP32 now serves a compact phone-friendly website **and** the existing JSON API on the same address. No Next.js server, PC, USB tethering, or `npm run dev` is necessary after flashing.
+
+The new dashboard includes:
+
+- Overview: live LDR, PIR, and LED status, manual ON/OFF, AUTO/MANUAL selection, recent activity.
+- Activity log: current browser-session events and working type/source filters.
+- Devices: ESP32 connection and the three configured GPIO devices.
+- Settings: retry connection and configure the persistent automatic shutdown timer (5–600 seconds).
+- Dark/light theme and mobile navigation.
+
+> The interface is a static website, **not an Android APK**. Hosting it on the ESP32 does not by itself meet a rubric requiring native Android + Volley/Retrofit.
+
+## 1. What's inside
+
+```text
+SmartRoomController_ESP32_Hosted/
+├── SmartRoomController_ESP32_Hosted/
+│   ├── SmartRoomController_ESP32_Hosted.ino    <-- Arduino IDE sketch
+│   └── web_assets.h                            <-- Website embedded in flash
+├── web/
+│   ├── index.html
+│   ├── styles.css
+│   ├── app.ts                                  <-- Editable TypeScript source
+│   └── app.js                                  <-- Built browser JavaScript
+├── build_web.mjs                               <-- Regenerates web_assets.h
+├── verify_assets.mjs
+├── package.json
+└── README.md
+```
+
+There is no need to install LittleFS upload tools or upload a separate filesystem image. `web_assets.h` contains the site's gzip-compressed content and is compiled into the ESP32's flash when the sketch is uploaded.
+
+## 2. Upload to your ESP32 (Arduino IDE)
+
+1. Unzip the download on your Windows PC.
+2. Open `SmartRoomController_ESP32_Hosted/SmartRoomController_ESP32_Hosted.ino` in Arduino IDE.
+3. Near the top, change these **two placeholders** to your real **2.4 GHz** router Wi-Fi credentials:
+
+   ```cpp
+   const char* WIFI_SSID = "YOUR_WIFI_SSID";
+   const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+   ```
+
+   **Privacy note:** The password in the uploaded original was deliberately **not copied** into this shareable sketch.
+
+4. Keep `web_assets.h` in the **same Arduino sketch folder** as the `.ino` file.
+5. Use your working ESP32 Arduino core installation. For the 38-pin ESP32-WROOM-32 DevKit C, **Tools → Board → ESP32 Arduino → ESP32 Dev Module** is the typical selection.
+6. Choose the USB COM port that works with your board, then click **Upload**.
+7. Open **Serial Monitor at 115200 baud**. After Wi-Fi connects, you'll see:
+
+   ```text
+   OPEN DASHBOARD: http://192.168.x.x
+   ESP32 API: http://192.168.x.x/api/status
+   ```
+
+   The address is an example; use the real IP printed by **your ESP32**.
+
+8. On your Android phone, connect to the same router Wi-Fi and open the dashboard URL printed in Serial Monitor (use `http://`, not `https://`).
+
+**The PC does not need to remain powered on once the ESP32 has been flashed and powered.** Android-to-ESP32 connectivity was already demonstrated with your previous JSON API test; the revised website should use that same IP.
+
+## 3. Wiring assumed by the firmware
+
+| Component | Output / supply | ESP32 connection |
+|---|---|---|
+| HC-SR501 PIR | OUT | **GPIO26** |
+| HC-SR501 PIR | VCC | **5V** (per sensor module requirements) |
+| HC-SR501 PIR | GND | **GND** |
+| LM393 digital LDR | DO | **GPIO27** |
+| LM393 digital LDR | VCC | **3.3V** |
+| LM393 digital LDR | GND | **GND** |
+| Prototype LED | control | **GPIO5**, through a suitable series resistor |
+
+Important: All sensor grounds must connect to ESP32 ground. The expansion board's S/V/G rows are not necessarily all 3.3V; confirm its voltage configuration before plugging sensors into the V rows. **Never apply 5V to an ESP32 GPIO input.**
+
+The PIR has an approximately **30-second warmup**; your previous testing showed that lowering the HC-SR501 time-delay adjustment was necessary. The digital LDR's threshold is adjusted on its module, not from the webpage.
+
+## 4. Test checklist
+
+Wait 30 seconds after restart for the PIR to settle.
+
+1. On Android, visit `http://ESP32_IP/api/status` to confirm JSON arrives.
+2. Visit `http://ESP32_IP/` to load the dashboard.
+3. Choose **MANUAL**, press **Light on**, and confirm the physical LED lights and the dashboard shows `ON`.
+4. Press **Light off**, confirm the LED turns off.
+5. Select **AUTO**. In a dark environment, move in front of the PIR; confirm the LED lights.
+6. Leave the PIR without motion longer than the selected timer; confirm the LED turns off.
+7. Go to **Settings**, set the timer to e.g. `15` seconds, press **Save to ESP32**, and verify it remains after a reboot.
+8. Check **Activity log**, **Devices**, navigation on a phone screen, and theme toggle.
+
+The activity log is generated by the browser from status changes, **not stored long-term on the ESP32**. Reloading the page clears the session log.
+
+## 5. Editing the website later
+
+The files under `web/` are already prebuilt and included in the sketch. You don't need Node/npm for normal flashing.
+
+If you modify `web/app.ts`, `web/index.html`, or `web/styles.css`:
+
+```bash
+npm install
+npm run build
+```
+
+Then re-upload the `.ino` sketch in Arduino IDE. This rebuilds `web/app.js` and `web_assets.h` with the latest dashboard. `npm run verify` checks that embedded compressed assets match the source.
+
+Do **not** manually edit `web_assets.h` (it is generated).
+
+## 6. Notes and limitations
+
+- **Local network only:** The prototype uses ordinary HTTP and has no login/authentication. Do **not** forward port 80 from your internet router or expose it publicly. Anyone able to reach the ESP32 over the local network could issue controls.
+- **Wireless operation:** The current sketch connects to the existing router (Wi-Fi station mode). An ESP32-created hotspot/access-point mode could be added later, but is not included in this version.
+- **No PC backend:** The `GET /api/status` and `POST /api/command` APIs remain on ESP32 and accept the same fields as your earlier firmware. The previous PC dashboard can still use these endpoints on a trusted LAN.
+- **No lux/person count:** The LM393 module reports digital DARK/BRIGHT only. The PIR senses motion, not occupancy counts.
+- **Power:** Keep the ESP32 powered via a suitable USB supply even when your PC is shut down.
+- **Testing:** Web assets passed TypeScript strict checks, gzip round-trip, and a mocked API command-flow test. The firmware has **not yet been physically flashed or verified on your particular ESP32 board**; please follow the checklist above and report any Arduino IDE errors.
+
+## Original-to-new architecture
+
+```text
+OLD: PC Next.js -> HTTP requests -> ESP32 API -> LED/sensors
+NEW: Android browser -> ESP32 website + same-origin API -> LED/sensors
+```

@@ -1,0 +1,14 @@
+{
+  "name": "smartroom-esp32-hosted",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Compact TypeScript dashboard compiled into a single ESP32 Arduino sketch",
+  "scripts": {
+    "build": "node build_web.mjs && node verify_assets.mjs",
+    "verify": "node verify_assets.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

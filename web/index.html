@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1012">
+  <title>Smart Room Controller</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body class="dark">
+  <header class="topbar">
+    <button id="menu-button" class="icon-button mobile-only" type="button" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">☰</button>
+    <div class="logo-badge" aria-hidden="true">&gt;_</div>
+    <div class="brand">ROOM / CTRL</div>
+    <span class="version">v.2.4 · ESP32</span>
+    <button id="theme-toggle" class="icon-button theme-button" type="button" aria-label="Toggle light/dark theme" title="Toggle theme">☀</button>
+  </header>
+
+  <div class="app-frame">
+    <div id="menu-backdrop" class="menu-backdrop" hidden></div>
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar navigation">
+      <button id="menu-close" class="icon-button menu-close mobile-only" type="button" aria-label="Close menu">×</button>
+      <div class="eyebrow side-label">WORKSPACE</div>
+      <div class="workspace">▦ <span>Home studio</span></div>
+      <nav class="navigation" aria-label="Main navigation">
+        <button type="button" data-nav="overview" aria-current="page">▦ <span>Overview</span></button>
+        <button type="button" data-nav="activity">≡ <span>Activity log</span></button>
+        <button type="button" data-nav="devices">▤ <span>Devices</span></button>
+        <button type="button" data-nav="settings">⚙ <span>Settings</span></button>
+      </nav>
+      <div class="sidebar-room">
+        <div class="eyebrow side-label">CONNECTED ROOM</div>
+        <div class="room-name"><span id="sidebar-dot" class="dot danger"></span> Studio <span class="mono muted">/ 01</span></div>
+      </div>
+      <div class="sidebar-footer mono">ESP32 / LOCAL</div>
+    </aside>
+
+    <main class="main-content">
+      <div id="error-banner" class="notice" role="status" hidden>
+        <div><strong id="banner-title">ESP32 connecting</strong> <span id="banner-message">Waiting for live device status.</span></div>
+        <button id="banner-retry" class="text-button" type="button">Retry</button>
+      </div>
+
+      <section class="page" data-page="overview" aria-labelledby="overview-heading">
+        <h1 id="overview-heading">Smart room control</h1>
+        <div class="overview-grid">
+          <article class="status-card">
+            <div class="card-heading"><span>Ambient light</span><span aria-hidden="true">◑</span></div>
+            <div class="status-value" id="ambient-value">—</div>
+            <div class="eyebrow">LDR-01</div>
+            <p>Digital bright/dark sensor · threshold adjusted on module</p>
+          </article>
+          <article class="status-card">
+            <div class="card-heading"><span>PIR motion</span><span aria-hidden="true">◇</span></div>
+            <div class="status-value" id="motion-value">—</div>
+            <div class="eyebrow">PIR-01</div>
+            <p>Detects movement, not a verified person count</p>
+          </article>
+          <article class="status-card">
+            <div class="card-heading"><span>Light</span><span aria-hidden="true">✧</span></div>
+            <div class="status-value" id="light-value">—</div>
+            <div class="eyebrow">GPIO5 / LED</div>
+            <p id="light-caption">Waiting for ESP32 connection</p>
+          </article>
+
+          <article class="panel lighting-panel">
+            <div class="panel-heading"><div><span class="panel-number">01</span><h2>Lighting control</h2></div><span class="eyebrow">LGT-01 / GPIO5</span></div>
+            <div class="panel-content">
+              <div class="control-box">
+                <div class="row-between"><span class="small">Prototype LED</span><span class="pill" id="light-device-pill">Offline</span></div>
+                <div class="light-readout"><div class="big-light"><span aria-hidden="true">✦</span> <span id="light-control-state">—</span></div><div class="mode-readout"><span class="eyebrow">CONTROL MODE</span><strong id="light-mode-value">AUTO</strong></div></div>
+                <div class="two-buttons">
+                  <button id="light-on-button" class="button outline" type="button">⏻ &nbsp;Light on</button>
+                  <button id="light-off-button" class="button primary" type="button">⏻ &nbsp;Light off</button>
+                </div>
+                <p id="command-help" class="help">Manual ON/OFF switches the controller to MANUAL mode until AUTO is selected again.</p>
+              </div>
+              <div class="under-controls"><span><span id="light-dot" class="dot"></span> <span id="light-descriptor">Light status unknown</span></span><span><span id="esp-dot" class="dot danger"></span> <span id="esp-descriptor">ESP32 offline</span></span></div>
+            </div>
+            <div class="panel-footer"><span>Last command / <span id="last-command">No command sent</span></span><span id="last-command-time">—</span></div>
+          </article>
+
+          <article class="panel mode-panel">
+            <div class="panel-heading"><div><span class="panel-number">02</span><h2>Control mode</h2></div><span class="eyebrow">ESP32 / LIVE</span></div>
+            <div class="panel-content">
+              <div class="mode-buttons" role="group" aria-label="Control mode">
+                <button id="mode-auto-button" class="mode-button selected" type="button" aria-pressed="true">AUTO</button>
+                <button id="mode-manual-button" class="mode-button" type="button" aria-pressed="false">MANUAL</button>
+              </div>
+              <p class="help" id="mode-description">Sensors automatically control the LED.</p>
+              <p class="help spaced">AUTO: motion + darkness turns the LED on. It turns off after <span id="current-timer">10</span>s without motion, or when the room becomes bright.</p>
+              <p class="help">MANUAL: the LED stays in the requested state until changed or AUTO is selected again.</p>
+            </div>
+          </article>
+
+          <article class="panel recent-panel">
+            <div class="panel-heading"><div><span class="panel-number">03</span><h2>Recent activity</h2></div><span class="eyebrow">THIS SESSION</span></div>
+            <div id="recent-events" class="event-list"></div>
+            <button type="button" class="panel-link" id="view-activity">View activity log <span>↗</span></button>
+          </article>
+        </div>
+      </section>
+
+      <section class="page" data-page="activity" aria-labelledby="activity-heading" hidden>
+        <div class="page-heading"><h1 id="activity-heading">Activity log</h1><span class="eyebrow"><span id="event-count">0</span> EVENTS</span></div>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-number">01</span><h2>Filters</h2></div></div>
+          <div class="panel-content filters">
+            <label>TYPE<select id="filter-type"><option value="all">All types</option><option value="light">Light</option><option value="occupancy">Motion</option><option value="mode">Mode</option><option value="setting">Setting</option><option value="connection">Connection</option></select></label>
+            <label>SOURCE<select id="filter-source"><option value="all">All sources</option><option value="AUTO">AUTO</option><option value="MANUAL">MANUAL</option><option value="PIR-01">PIR-01</option></select></label>
+            <button id="reset-filters" class="button outline" type="button">Reset filters</button>
+          </div>
+        </article>
+        <article class="panel spaced-panel">
+          <div class="panel-heading"><div><span class="panel-number">02</span><h2>Events</h2></div><span id="activity-status" class="eyebrow">OFFLINE</span></div>
+          <div id="all-events" class="event-list"></div>
+        </article>
+        <p class="help page-note">Activity is collected in this browser session only; the ESP32 does not store historical events.</p>
+      </section>
+
+      <section class="page" data-page="devices" aria-labelledby="devices-heading" hidden>
+        <div class="page-heading"><h1 id="devices-heading">Devices</h1><span id="devices-reporting" class="eyebrow">0 / 3 REPORTING</span></div>
+        <p class="help intro">Reporting means the ESP32 is responding and reading its GPIO pins; it does not independently verify whether each sensor is plugged in.</p>
+        <article class="panel">
+          <div class="panel-heading"><div><span class="panel-number">01</span><h2>Room summary</h2></div><span class="eyebrow">STUDIO / 01</span></div>
+          <div class="panel-content room-summary"><div><span class="eyebrow">ESP32 CONNECTION</span><strong id="summary-connection">OFFLINE</strong></div><div><span class="eyebrow">CONTROL MODE</span><strong id="summary-mode">AUTO</strong></div><div><span class="eyebrow">LIGHT OUTPUT</span><strong id="summary-light">—</strong></div></div>
+        </article>
+        <div class="device-grid" id="device-cards">
+          <article class="device-card"><div class="row-between"><strong>Prototype LED</strong><span class="pill" data-device-pill>Offline</span></div><p class="mono">LGT-01 / GPIO5 output</p><p class="help">Last seen: <span data-device-last>Never</span></p></article>
+          <article class="device-card"><div class="row-between"><strong>Motion sensor</strong><span class="pill" data-device-pill>Offline</span></div><p class="mono">PIR-01 / HC-SR501 / GPIO26</p><p class="help">Last seen: <span data-device-last>Never</span></p></article>
+          <article class="device-card"><div class="row-between"><strong>Digital light sensor</strong><span class="pill" data-device-pill>Offline</span></div><p class="mono">LDR-01 / LM393 / GPIO27</p><p class="help">Last seen: <span data-device-last>Never</span></p></article>
+        </div>
+      </section>
+
+      <section class="page" data-page="settings" aria-labelledby="settings-heading" hidden>
+        <h1 id="settings-heading">Settings</h1>
+        <div class="settings-grid">
+          <article class="panel">
+            <div class="panel-heading"><div><span class="panel-number">01</span><h2>ESP32 connection</h2></div><span class="eyebrow">LOCAL WI-FI</span></div>
+            <div class="panel-content">
+              <div class="row-between"><span class="small muted">Device status</span><span id="settings-pill" class="pill">Offline</span></div>
+              <label class="field-label" for="device-address">Website and API address (hosted on the ESP32)</label>
+              <input id="device-address" type="text" readonly aria-readonly="true">
+              <button id="settings-retry" class="button outline form-button" type="button">↻ &nbsp;Retry connection</button>
+              <p class="help spaced">This website is served by the ESP32 itself. No PC-hosted server or IP configuration is required.</p>
+              <p class="help">Last successful status: <span id="last-seen">Not connected yet</span></p>
+              <p id="settings-error" class="help danger-text" role="alert"></p>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><span class="panel-number">02</span><h2>Automatic shutdown</h2></div><span class="eyebrow">ESP32 FIRMWARE</span></div>
+            <div class="panel-content">
+              <p class="help">In AUTO mode, motion in darkness turns the LED on. If no motion is detected for the selected interval, the ESP32 turns it off. Bright light always turns it off.</p>
+              <form id="timeout-form">
+                <label class="field-label" for="off-delay">Time after last motion (5–600 seconds)</label>
+                <input id="off-delay" type="number" min="5" max="600" step="1" value="10" required>
+                <button id="save-timeout" type="submit" class="button primary form-button">Save to ESP32</button>
+              </form>
+              <p id="timeout-message" class="help" role="status"></p>
+              <p class="help spaced">This digital LDR module has no lux output. Adjust its threshold using the module's potentiometer.</p>
+              <p class="help">The timeout value is saved in the ESP32's non-volatile memory.</p>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>
